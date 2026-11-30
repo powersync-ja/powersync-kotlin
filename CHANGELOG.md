@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16.2 (unreleased)
+
+- Enable `PRAGMA recursive_triggers` on all connections, matching the other PowerSync SDKs.
+  `REPLACE` statements now run `DELETE` triggers for the rows they replace.
+
 ## 1.16.1
 
 - Fix closing a Room database after closing PowerSync: `RoomConnectionPool` kept collecting Room
