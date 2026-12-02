@@ -57,6 +57,38 @@ class DatabaseTest {
         }
 
     @Test
+    fun testRecursiveTriggers() =
+        databaseTest {
+            database.get("PRAGMA recursive_triggers", mapper = { it.getLong(0)!! }) shouldBe 1
+            database.writeTransaction { tx ->
+                tx.get("PRAGMA recursive_triggers", mapper = { it.getLong(0)!! }) shouldBe 1
+            }
+        }
+
+    @Test
+    fun testReplaceRunsDeleteTriggers() =
+        databaseTest {
+            val deletes =
+                database.writeTransaction { tx ->
+                    tx.execute("CREATE TEMP TABLE deleted_users (id TEXT)")
+                    tx.execute(
+                        """
+                        CREATE TEMP TRIGGER users_delete AFTER DELETE ON ps_data__users
+                        BEGIN
+                          INSERT INTO deleted_users VALUES (OLD.id);
+                        END
+                        """.trimIndent(),
+                    )
+
+                    // Replacing an existing row only runs DELETE triggers with recursive_triggers.
+                    tx.execute("REPLACE INTO ps_data__users (id, data) VALUES ('a', '{}')")
+                    tx.execute("REPLACE INTO ps_data__users (id, data) VALUES ('a', '{}')")
+                    tx.get("SELECT count(*) FROM deleted_users", mapper = { it.getLong(0)!! })
+                }
+            deletes shouldBe 1
+        }
+
+    @Test
     fun testFTS() =
         databaseTest {
             val mode =
