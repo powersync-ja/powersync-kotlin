@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.16.3 (unreleased)
+## 1.16.3
 
 - Update the PowerSync core extension to
   [0.5.5](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5). Synced changes
