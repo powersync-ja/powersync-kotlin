@@ -22,6 +22,7 @@ import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -31,7 +32,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.net.BindException
 import java.net.ConnectException
+import java.net.InetAddress
+import java.net.ServerSocket
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -202,6 +206,25 @@ class DevToolsServerTest {
                 fail("The stopped server still answered")
             } catch (error: ConnectException) {
                 // The port is closed.
+            }
+        }
+
+    @Test
+    fun throwsWhenThePortIsTaken() =
+        runBlocking {
+            val uncaught = mutableListOf<Throwable>()
+            val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught += error }
+            try {
+                ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { taken ->
+                    assertFailsWith<BindException> {
+                        withTimeout(10_000) { PowerSyncDevTools.start(openDatabase(), port = taken.localPort) }
+                    }
+                }
+                delay(500)
+                assertEquals(emptyList(), uncaught)
+            } finally {
+                Thread.setDefaultUncaughtExceptionHandler(previousHandler)
             }
         }
 

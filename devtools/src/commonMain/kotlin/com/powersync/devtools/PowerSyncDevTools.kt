@@ -21,6 +21,12 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -106,13 +112,29 @@ public class PowerSyncDevTools private constructor(
             val secret = token ?: randomToken()
             val agent = DevToolsAgent(database)
             val router = Router(agent, secret, shellPage(pageBaseUrl))
-            val server = embeddedServer(CIO, port = port, host = "127.0.0.1") { router.install(this) }
-            server.startSuspend(wait = false)
+            // The engine binds the port in a coroutine of its own. The handler keeps a bind failure,
+            // such as a port in use, from crashing the app, so that `start` can throw it instead.
+            val serverFailure = CompletableDeferred<Throwable>()
+            val failureHandler = CoroutineExceptionHandler { _, error -> serverFailure.complete(error) }
+            val server =
+                CoroutineScope(SupervisorJob()).embeddedServer(
+                    CIO,
+                    port = port,
+                    host = "127.0.0.1",
+                    parentCoroutineContext = failureHandler,
+                ) { router.install(this) }
             val boundPort =
-                server.engine
-                    .resolvedConnectors()
-                    .first()
-                    .port
+                try {
+                    server.startSuspend(wait = false)
+                    server.engine
+                        .resolvedConnectors()
+                        .first()
+                        .port
+                } catch (error: Throwable) {
+                    currentCoroutineContext().ensureActive()
+                    server.stopSuspend(gracePeriodMillis = 0, timeoutMillis = 0)
+                    throw if (serverFailure.isCompleted) serverFailure.await() else error
+                }
             agent.start()
 
             val base = "http://127.0.0.1:$boundPort"
