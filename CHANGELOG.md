@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0 (unreleased)
+
+- Add PowerSync DevTools for Android, Apple and JVM targets. The new `com.powersync:devtools`
+  library serves DevTools and an MCP endpoint for coding agents from your app during development.
+  Android apps add `com.powersync:devtools-noop` to release builds. See
+  [PowerSync DevTools for Kotlin](https://docs.powersync.com/tools/devtools/kotlin).
+- Add `SyncOptions.diagnostics`, which asks the core extension for diagnostics events, such as the
+  total number of operations in each bucket.
+
 ## 1.16.3
 
 - Update the PowerSync core extension to

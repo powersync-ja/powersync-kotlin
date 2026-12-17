@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import co.touchlab.kermit.Logger
 import com.powersync.PowerSyncDatabase
 import com.powersync.androidexample.BuildConfig
 import com.powersync.androidexample.ui.CameraService
@@ -30,12 +31,17 @@ import com.powersync.demos.screens.HomeScreen
 import com.powersync.demos.screens.SignInScreen
 import com.powersync.demos.screens.SignUpScreen
 import com.powersync.demos.screens.TodosScreen
+import com.powersync.devtools.PowerSyncDevTools
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
+import java.io.IOException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 @Composable
 fun App(
@@ -58,6 +64,29 @@ fun App(
     val uploader = remember { SupabaseUploader(supabaseClient) }
 
     val db = remember { PowerSyncDatabase(driverFactory, schema) }
+
+    // PowerSync DevTools, in debug builds. To open it from your computer, run
+    // `adb forward tcp:4723 tcp:4723` and open the link that the app logs.
+    LaunchedEffect(db) {
+        // `start` throws if the port is in use, for example while the previous activity stops its server.
+        val devTools =
+            try {
+                PowerSyncDevTools.start(
+                    db,
+                    port = 4723,
+                    token = BuildConfig.POWERSYNC_DEVTOOLS_TOKEN.ifEmpty { null },
+                    pageBaseUrl = BuildConfig.POWERSYNC_DEVTOOLS_PAGE.ifEmpty { PowerSyncDevTools.DEFAULT_PAGE_BASE_URL },
+                )
+            } catch (error: IOException) {
+                Logger.w("PowerSync DevTools did not start", error)
+                null
+            }
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { devTools?.stop() }
+        }
+    }
     val attachments =
         remember {
             if (BuildConfig.SUPABASE_STORAGE_BUCKET != "null") {
