@@ -16,3 +16,8 @@ SUPABASE_STORAGE_BUCKET=null
 POWERSYNC_URL=https://foo.powersync.journeyapps.com
 # Set to true to use released PowerSync packages instead of the ones built locally.
 USE_RELEASED_POWERSYNC_VERSIONS=false
+# Optional. PowerSync DevTools, in debug builds:
+# a fixed token (at least 16 letters and digits) keeps a coding agent's MCP configuration working,
+# and a different page address tests another build of the DevTools page.
+POWERSYNC_DEVTOOLS_TOKEN=
+POWERSYNC_DEVTOOLS_PAGE=
