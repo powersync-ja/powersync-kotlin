@@ -9,7 +9,6 @@ plugins {
     alias(libs.plugins.android.multiplatform.library)
     alias(libs.plugins.jetbrainsCompose)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.cocoapods)
     alias(libs.plugins.buildKonfig)
 }
 
@@ -37,8 +36,12 @@ kotlin {
     }
 
     jvm()
-    iosArm64()
-    iosSimulatorArm64()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "shared"
+            isStatic = true
+        }
+    }
     js {
         browser()
         // https://youtrack.jetbrains.com/issue/CMP-4906
