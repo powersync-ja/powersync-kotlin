@@ -30,12 +30,16 @@ import com.powersync.demos.screens.HomeScreen
 import com.powersync.demos.screens.SignInScreen
 import com.powersync.demos.screens.SignUpScreen
 import com.powersync.demos.screens.TodosScreen
+import com.powersync.devtools.PowerSyncDevTools
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
 import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 @Composable
 fun App(
@@ -58,6 +62,23 @@ fun App(
     val uploader = remember { SupabaseUploader(supabaseClient) }
 
     val db = remember { PowerSyncDatabase(driverFactory, schema) }
+
+    // PowerSync DevTools, in debug builds. To open it from your computer, run
+    // `adb forward tcp:4723 tcp:4723` and open the link that the app logs.
+    LaunchedEffect(db) {
+        val devTools =
+            PowerSyncDevTools.start(
+                db,
+                port = 4723,
+                token = BuildConfig.POWERSYNC_DEVTOOLS_TOKEN.ifEmpty { null },
+                pageBaseUrl = BuildConfig.POWERSYNC_DEVTOOLS_PAGE.ifEmpty { PowerSyncDevTools.DEFAULT_PAGE_BASE_URL },
+            )
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { devTools?.stop() }
+        }
+    }
     val attachments =
         remember {
             if (BuildConfig.SUPABASE_STORAGE_BUCKET != "null") {

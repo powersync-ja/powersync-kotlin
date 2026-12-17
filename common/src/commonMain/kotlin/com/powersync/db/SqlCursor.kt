@@ -1,5 +1,9 @@
 package com.powersync.db
 
+import androidx.sqlite.SQLITE_DATA_BLOB
+import androidx.sqlite.SQLITE_DATA_FLOAT
+import androidx.sqlite.SQLITE_DATA_INTEGER
+import androidx.sqlite.SQLITE_DATA_TEXT
 import androidx.sqlite.SQLiteStatement
 import com.powersync.PowerSyncException
 
@@ -53,6 +57,19 @@ internal class StatementBasedCursor(
         }
 
     override fun columnName(index: Int): String? = stmt.getColumnName(index)
+
+    /**
+     * The value at [index] with its SQLite storage type: [Long], [Double], [String], [ByteArray],
+     * or null.
+     */
+    fun getTypedValue(index: Int): Any? =
+        when (stmt.getColumnType(index)) {
+            SQLITE_DATA_INTEGER -> stmt.getLong(index)
+            SQLITE_DATA_FLOAT -> stmt.getDouble(index)
+            SQLITE_DATA_TEXT -> stmt.getText(index)
+            SQLITE_DATA_BLOB -> stmt.getBlob(index)
+            else -> null
+        }
 
     override val columnCount: Int
         get() = stmt.getColumnCount()

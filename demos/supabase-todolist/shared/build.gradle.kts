@@ -74,6 +74,11 @@ kotlin {
             api(libs.androidx.core)
         }
 
+        iosMain.dependencies {
+            // PowerSync DevTools. In release builds of the app, start returns null.
+            implementation(projects.devtools) // "com.powersync:devtools"
+        }
+
         jvmMain.dependencies {
             implementation(libs.compose.desktop)
             implementation(libs.kotlinx.coroutines.swing)
@@ -106,6 +111,9 @@ buildkonfig {
         stringConfigField("POWERSYNC_URL")
         stringConfigField("SUPABASE_URL")
         stringConfigField("SUPABASE_ANON_KEY")
+
+        // Optional: another host for the DevTools page, for example a local build.
+        buildConfigField(STRING, "POWERSYNC_DEVTOOLS_PAGE", localProperties.getProperty("POWERSYNC_DEVTOOLS_PAGE", ""))
 
         val useCheckpointRequests = localProperties.getProperty("USE_CHECKPOINT_REQUESTS", "false")
         buildConfigField(BOOLEAN, "USE_CHECKPOINT_REQUESTS", useCheckpointRequests)

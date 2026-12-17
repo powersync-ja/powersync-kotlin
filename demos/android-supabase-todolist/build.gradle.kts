@@ -49,6 +49,9 @@ android {
             "\"${getLocalProperty("SUPABASE_STORAGE_BUCKET", "null")}\"",
         )
         buildConfigField("String", "POWERSYNC_URL", "\"${getLocalProperty("POWERSYNC_URL", "")}\"")
+        // Optional: a fixed DevTools token, and another host for the DevTools page (for example a local build).
+        buildConfigField("String", "POWERSYNC_DEVTOOLS_TOKEN", "\"${getLocalProperty("POWERSYNC_DEVTOOLS_TOKEN", "")}\"")
+        buildConfigField("String", "POWERSYNC_DEVTOOLS_PAGE", "\"${getLocalProperty("POWERSYNC_DEVTOOLS_PAGE", "")}\"")
     }
 
     buildTypes {
@@ -128,6 +131,9 @@ dependencies {
     implementation(projects.core) // "com.powersync:core:latest.release"
     implementation(projects.integrations.supabase) // "com.powersync:connector-supabase:latest.release"
     implementation(projects.compose) // "com.powersync:compose:latest.release"
+    // PowerSync DevTools in debug builds only. The no-op library has the same API without a server.
+    debugImplementation(projects.devtools) // "com.powersync:devtools:latest.release"
+    releaseImplementation(projects.devtoolsNoop) // "com.powersync:devtools-noop:latest.release"
     implementation(libs.kermit)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.activity.ktx)

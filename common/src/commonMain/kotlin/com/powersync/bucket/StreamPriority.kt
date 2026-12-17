@@ -18,6 +18,8 @@ public value class StreamPriority(
 
     override fun compareTo(other: StreamPriority): Int = other.priorityCode.compareTo(priorityCode)
 
+    internal val code: Int get() = priorityCode
+
     public companion object Companion {
         internal val FULL_SYNC_PRIORITY: StreamPriority = StreamPriority(Int.MAX_VALUE)
 

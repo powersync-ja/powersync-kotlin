@@ -68,6 +68,7 @@ import kotlinx.io.EOFException
 import kotlinx.io.readByteArray
 import kotlinx.io.readIntLe
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlin.coroutines.cancellation.CancellationException
 
 @OptIn(ExperimentalPowerSyncAPI::class, ExperimentalCheckpointRequestsApi::class)
@@ -625,6 +626,7 @@ internal class StreamingSyncClient(
                                 CheckpointMode.Legacy -> "legacy"
                                 is CheckpointMode.Requests -> "requests"
                             },
+                        diagnostics = if (options.diagnostics) JsonObject(emptyMap()) else null,
                     ),
                 )
             var start: Instruction.EstablishSyncStream? = null
@@ -790,6 +792,10 @@ internal class StreamingSyncClient(
                         logger.e { message }
                         status.update { copy(downloadError = PowerSyncException(message, null)) }
                     }
+                }
+
+                is Instruction.HandleDiagnostics -> {
+                    database.emitDiagnostics(instruction.event)
                 }
 
                 is Instruction.UnknownInstruction -> {
