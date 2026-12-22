@@ -131,9 +131,8 @@ dependencies {
     implementation(projects.core) // "com.powersync:core:latest.release"
     implementation(projects.integrations.supabase) // "com.powersync:connector-supabase:latest.release"
     implementation(projects.compose) // "com.powersync:compose:latest.release"
-    // PowerSync DevTools in debug builds only. The no-op library has the same API without a server.
+    // PowerSync DevTools in debug builds only, used from the debug source set.
     debugImplementation(projects.devtools) // "com.powersync:devtools:latest.release"
-    releaseImplementation(projects.devtoolsNoop) // "com.powersync:devtools-noop:latest.release"
     implementation(libs.kermit)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.activity.ktx)

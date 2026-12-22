@@ -46,7 +46,6 @@ include(":integrations:supabase")
 include(":compose")
 
 include(":devtools")
-include(":devtools-noop")
 
 include(":demos:android-supabase-todolist")
 include(":demos:supabase-todolist")

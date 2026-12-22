@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Reads the app's debuggable flag at startup, so that DevTools only runs in debug builds. -->
+        <provider
+            android:name="com.powersync.devtools.DebuggableCheck"
+            android:authorities="${applicationId}.powersync-devtools"
+            android:exported="false" />
+    </application>
+</manifest>

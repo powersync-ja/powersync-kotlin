@@ -47,9 +47,11 @@ import kotlin.uuid.Uuid
  * val devTools = PowerSyncDevTools.start(database)
  * ```
  *
- * The server exists in development builds only. On Android, add this library with
- * `debugImplementation` and `devtools-noop` with `releaseImplementation`: its `start` always
- * returns null. In release builds of Apple apps, `start` returns null too.
+ * The server runs in development builds only. On Android, `start` returns null unless the app is
+ * debuggable, and on Apple platforms unless the binary is a debug build. To also keep this
+ * library's code out of an Android release build, add it with `debugImplementation` and call
+ * `start` from a debug-only source set. On the JVM, `start` always starts the server, so call it
+ * in development builds only.
  *
  * The page and MCP endpoint are reachable from the same machine only. For an Android emulator or
  * device, forward the port with `adb forward tcp:<port> tcp:<port>`. The printed URL carries a
@@ -95,8 +97,9 @@ public class PowerSyncDevTools private constructor(
          * [pageBaseUrl] is where the page's `assets/devtools.js` and `assets/devtools.css` are
          * hosted. Change it only to test another build of the page.
          *
-         * Returns null in release builds of Apple apps, and on an Apple Watch, which blocks the
-         * network listener that the server needs. The watchOS simulator allows it.
+         * Returns null in Android builds that are not debuggable, and in release builds of Apple
+         * apps. This library has no target for a physical Apple Watch, which blocks the network
+         * listener that the server needs. The watchOS simulator allows it.
          *
          * @throws IllegalArgumentException if [token] is shorter than 16 characters or has
          * characters other than ASCII letters and digits.

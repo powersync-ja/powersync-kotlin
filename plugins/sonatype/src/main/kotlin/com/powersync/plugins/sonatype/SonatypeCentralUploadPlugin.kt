@@ -49,7 +49,6 @@ public class SonatypeCentralUploadPlugin : Plugin<Project> {
             ":compose",
             ":core",
             ":devtools",
-            ":devtools-noop",
             ":integrations:room",
             ":integrations:sqldelight",
             ":integrations:supabase",
