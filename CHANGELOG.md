@@ -2,6 +2,8 @@
 
 ## 1.16.4 (unreleased)
 
+- Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
+  which leaked one connection per token refresh.
 - Fix `SupabaseUploader` and the deprecated `SupabaseConnector` discarding queued writes after a
   transient failure. The error code passed to `handleError` is now read from the
   `PostgrestRestException` thrown by the upload itself, so an error from another request on the same
