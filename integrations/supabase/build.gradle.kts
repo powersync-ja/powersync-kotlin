@@ -64,6 +64,7 @@ kotlin {
                 implementation(libs.test.kotest.assertions)
 
                 implementation(libs.sqldelight.coroutines)
+                implementation(libs.ktor.client.mock)
             }
         }
 
