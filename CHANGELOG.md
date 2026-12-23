@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16.4 (unreleased)
+
+- Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
+  which leaked one connection per token refresh.
+
 ## 1.16.3
 
 - Update the PowerSync core extension to

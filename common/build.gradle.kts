@@ -254,6 +254,12 @@ kotlin {
         // tests.
         jvmTest {
             dependsOn(commonIntegrationTest)
+
+            dependencies {
+                implementation(libs.ktor.client.okhttp)
+                implementation(libs.ktor.server.cio)
+                implementation(libs.rsocket.server)
+            }
         }
 
         // We have special setup in this build configuration to make these tests link the PowerSync extension, so they
