@@ -64,8 +64,7 @@ class RSocketSyncStreamTest {
 
     private fun payloadFrame(flags: Int) = frame(PAYLOAD, flags, "{}".encodeToByteArray())
 
-    private fun applicationErrorFrame() =
-        frame(ERROR, flags = 0, byteArrayOf(0, 0, 0x02, 0x01) + "expected failure".encodeToByteArray())
+    private fun applicationErrorFrame() = frame(ERROR, flags = 0, byteArrayOf(0, 0, 0x02, 0x01) + "expected failure".encodeToByteArray())
 
     private fun frame(
         type: Int,
