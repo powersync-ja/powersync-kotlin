@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.16.4 (unreleased)
+
+- SQLDelight driver: Transactions are now only used by the coroutine that started them and its children. Previously,
+  transactions and queries from other coroutines joined an open transaction, so they could be rolled back with it or fail
+  with "Ending transaction that isn't the latest one" ([#403](https://github.com/powersync-ja/powersync-kotlin/issues/403)).
+- SQLDelight driver: Fix nested transactions always failing with that same error.
+
 ## 1.16.3
 
 - Update the PowerSync core extension to
