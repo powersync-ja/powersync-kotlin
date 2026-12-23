@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.16.4 (unreleased)
+
+- Fix `SupabaseUploader` and the deprecated `SupabaseConnector` discarding queued writes after a
+  transient failure. The error code passed to `handleError` is now read from the
+  `PostgrestRestException` thrown by the upload itself, so an error from another request on the same
+  client no longer applies to it. `errorCode` is null for other exception types, including a
+  `PostgrestRestException` wrapped by an `uploadCrudEntry` override.
+- A `42501` error returned with HTTP 401 (for example while the session is still being restored) is
+  now retried instead of discarded. This also applies to an app that uploads while signed out and is
+  denied by row-level security: the upload keeps retrying and blocks the queue until the user signs
+  in, or `handleError` is overridden to handle it.
+
 ## 1.16.3
 
 - Update the PowerSync core extension to
