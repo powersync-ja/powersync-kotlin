@@ -23,6 +23,7 @@ import io.rsocket.kotlin.transport.ktor.websocket.internal.KtorWebSocketConnecti
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -109,31 +110,35 @@ internal actual fun HttpClient.rSocketSyncStream(
                 }
 
             val rSocket = connector.connect(target)
-            val syncStream =
-                rSocket.requestStream(
-                    buildPayload {
-                        data(JsonUtil.json.encodeToString(req))
-                        metadata(JsonUtil.json.encodeToString(RequestStreamMetadata("/sync/stream")))
-                    },
-                )
+            try {
+                val syncStream =
+                    rSocket.requestStream(
+                        buildPayload {
+                            data(JsonUtil.json.encodeToString(req))
+                            metadata(JsonUtil.json.encodeToString(RequestStreamMetadata("/sync/stream")))
+                        },
+                    )
 
-            // Emit ConnectionEstablished only when the first frame arrives from the server, mirroring
-            // the HTTP path which emits it only after receiving a 200 OK. This prevents falsely
-            // reporting a successful connection when the server rejects the token: the WebSocket
-            // upgrade (HTTP 101) succeeds at the transport layer, but token validation happens when
-            // the server processes the stream request and responds.
-            var connectionEstablishedEmitted = false
-            emitAll(
-                syncStream
-                    .transform { payload ->
-                        if (!connectionEstablishedEmitted) {
-                            connectionEstablishedEmitted = true
-                            emit(PowerSyncControlArguments.ConnectionEstablished)
-                        }
-                        emit(PowerSyncControlArguments.BinaryLine(payload.data.readByteArray()))
-                    }.flowOn(Dispatchers.IO),
-            )
-            emit(PowerSyncControlArguments.ResponseStreamEnd)
+                // Emit ConnectionEstablished only when the first frame arrives from the server, mirroring
+                // the HTTP path which emits it only after receiving a 200 OK. This prevents falsely
+                // reporting a successful connection when the server rejects the token: the WebSocket
+                // upgrade (HTTP 101) succeeds at the transport layer, but token validation happens when
+                // the server processes the stream request and responds.
+                var connectionEstablishedEmitted = false
+                emitAll(
+                    syncStream
+                        .transform { payload ->
+                            if (!connectionEstablishedEmitted) {
+                                connectionEstablishedEmitted = true
+                                emit(PowerSyncControlArguments.ConnectionEstablished)
+                            }
+                            emit(PowerSyncControlArguments.BinaryLine(payload.data.readByteArray()))
+                        }.flowOn(Dispatchers.IO),
+                )
+                emit(PowerSyncControlArguments.ResponseStreamEnd)
+            } finally {
+                rSocket.cancel()
+            }
         } catch (e: CancellationException) {
             // A CancellationException here means the transport layer failed without the server
             // sending an RSocket ERROR frame first (e.g. iOS OS detecting a dead socket, airplane
