@@ -1,11 +1,14 @@
 package com.powersync.devtools
 
+import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Severity
+import co.touchlab.kermit.StaticConfig
 import com.powersync.PowerSyncDatabase
 import com.powersync.db.schema.Column
 import com.powersync.db.schema.Schema
 import com.powersync.db.schema.Table
 import com.powersync.inMemory
+import com.powersync.internal.DevToolsLogRecord
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.get
@@ -18,9 +21,17 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -43,33 +54,35 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Clock
 
 class DevToolsServerTest {
     private val client = HttpClient(OkHttp)
-    private val started = mutableListOf<PowerSyncDevTools>()
+    private val scope = CoroutineScope(SupervisorJob())
 
     @AfterTest
     fun tearDown() =
         runBlocking {
-            started.forEach { it.stop() }
+            scope.coroutineContext[Job]!!.cancelAndJoin()
             client.close()
         }
 
-    private fun openDatabase(): PowerSyncDatabase =
+    private fun openDatabase(logger: Logger? = null): PowerSyncDatabase =
         PowerSyncDatabase.inMemory(
             schema = Schema(Table("todos", listOf(Column.text("description"), Column.integer("done")))),
             scope = GlobalScope,
+            logger = logger,
         )
 
     private suspend fun start(
         token: String? = null,
-        pageBaseUrl: String = PowerSyncDevTools.DEFAULT_PAGE_BASE_URL,
-    ): PowerSyncDevTools = PowerSyncDevTools.start(openDatabase(), token = token, pageBaseUrl = pageBaseUrl)!!.also { started += it }
+        pageBaseUrl: String = DEFAULT_DEVTOOLS_PAGE_BASE_URL,
+    ): DevToolsCredentials = scope.launchPowerSyncDevTools(openDatabase(), token = token, pageBaseUrl = pageBaseUrl)
 
-    private fun base(devTools: PowerSyncDevTools) = devTools.mcpUrl.removeSuffix("__mcp")
+    private fun base(devTools: DevToolsCredentials) = devTools.mcpUrl.removeSuffix("__mcp")
 
     private suspend fun request(
-        devTools: PowerSyncDevTools,
+        devTools: DevToolsCredentials,
         path: String,
         method: HttpMethod = HttpMethod.Get,
         body: JsonElement? = null,
@@ -132,47 +145,77 @@ class DevToolsServerTest {
     @Test
     fun replaysTheLast64LogLines() =
         runBlocking {
-            val devTools = start()
-            for (line in 1..70) devTools.agent.logCollector.log(Severity.Info, "line $line", "test", null)
+            val logs = MutableSharedFlow<DevToolsLogRecord>(extraBufferCapacity = 100)
+            val agent = DevToolsAgent(openDatabase(), logs)
+            val running = scope.launch { agent.run() }
+            delay(200)
+            for (line in 1..70) logs.emit(DevToolsLogRecord(Clock.System.now(), Severity.Info, "test", "line $line", null))
             delay(200)
 
             // A new page gets the last 64 lines in one event, with the sequence of the last line as its id.
-            val (firstId, firstLines) = firstLogEvent(devTools, lastEventId = null)
-            // The SDK logs too, so only the bounds are checked.
+            val (firstId, firstLines) = firstLogEvent(agent, lastEventId = null)
             assertEquals(64, firstLines.size)
             assertTrue("[test] line 70" in firstLines)
-            assertFalse("[test] line 1" in firstLines)
+            assertFalse("[test] line 6" in firstLines)
 
             // A page that reconnects only gets the lines it missed.
-            devTools.agent.logCollector.log(Severity.Info, "line 71", "test", null)
+            logs.emit(DevToolsLogRecord(Clock.System.now(), Severity.Info, "test", "line 71", null))
             delay(200)
-            val (_, missedLines) = firstLogEvent(devTools, lastEventId = firstId)
-            assertTrue("[test] line 71" in missedLines)
-            assertFalse("[test] line 70" in missedLines)
+            val (_, missedLines) = firstLogEvent(agent, lastEventId = firstId)
+            assertEquals(listOf("[test] line 71"), missedLines)
+            running.cancelAndJoin()
+        }
+
+    @Test
+    fun receivesTheSdkLogLines() =
+        runBlocking {
+            val logger = Logger(StaticConfig(minSeverity = Severity.Verbose, logWriterList = emptyList()), "PowerSync")
+            val devTools = scope.launchPowerSyncDevTools(openDatabase(logger))
+            // Opening the database logs the SQLite and PowerSync versions at debug level.
+            val lines =
+                client
+                    .prepareGet(base(devTools) + "__powersync/events?token=${devTools.token}")
+                    .execute { response -> firstLogLines(response.bodyAsChannel()) }
+            assertTrue(lines.second.any { it.contains("PowerSyncVersion") }, lines.second.toString())
         }
 
     /**
-     * Opens the event stream and returns the first log event: its id and its messages.
+     * Subscribes to [agent] and returns the first log event: its id and its messages.
      */
     private suspend fun firstLogEvent(
-        devTools: PowerSyncDevTools,
+        agent: DevToolsAgent,
         lastEventId: String?,
-    ): Pair<String?, List<String>> =
-        client
-            .prepareGet(base(devTools) + "__powersync/events?token=${devTools.token}") {
-                if (lastEventId != null) header("Last-Event-ID", lastEventId)
-            }.execute { response ->
-                val channel = response.bodyAsChannel()
-                var eventId: String? = null
-                while (true) {
-                    val line = channel.readUTF8Line() ?: break
-                    if (line.startsWith("id: ")) eventId = line.removePrefix("id: ")
-                    if (!line.startsWith("data: ") || !line.contains("\"newLogs\"")) continue
-                    val payload = json(line.removePrefix("data: ")).jsonObject["payload"]!!.jsonArray
-                    return@execute eventId to payload.map { it.jsonObject["message"]!!.jsonPrimitive.content }
-                }
-                null to emptyList()
+    ): Pair<String?, List<String>> {
+        val subscriber = EventSubscriber()
+        val id = agent.subscribe(subscriber, lastEventId?.toInt())
+        try {
+            while (true) {
+                val chunk = withTimeout(5_000) { subscriber.chunks.receive() }
+                if (!chunk.contains("\"newLogs\"")) continue
+                val lines = chunk.lines()
+                val eventId = lines.firstOrNull { it.startsWith("id: ") }?.removePrefix("id: ")
+                val data = lines.first { it.startsWith("data: ") }.removePrefix("data: ")
+                return eventId to json(data).jsonObject["payload"]!!.jsonArray.map { it.jsonObject["message"]!!.jsonPrimitive.content }
             }
+        } finally {
+            agent.unsubscribe(id)
+        }
+    }
+
+    /**
+     * Reads an event stream until its first log event and returns that event's id and messages.
+     */
+    private suspend fun firstLogLines(channel: ByteReadChannel): Pair<String?, List<String>> {
+        var eventId: String? = null
+        while (true) {
+            val line = withTimeout(5_000) { channel.readUTF8Line() } ?: break
+            if (line.startsWith("id: ")) eventId = line.removePrefix("id: ")
+            if (!line.startsWith("data: ") || !line.contains("\"newLogs\"")) continue
+            val payload = json(line.removePrefix("data: ")).jsonObject["payload"]!!.jsonArray
+            return eventId to payload.map { it.jsonObject["message"]!!.jsonPrimitive.content }
+        }
+        return null to emptyList()
+    }
 
     @Test
     fun usesAFixedToken() =
@@ -195,12 +238,13 @@ class DevToolsServerTest {
         }
 
     @Test
-    fun stopsWhenStopped() =
+    fun stopsWhenTheScopeIsCancelled() =
         runBlocking {
-            val devTools = PowerSyncDevTools.start(openDatabase())!!
+            val devToolsScope = CoroutineScope(SupervisorJob())
+            val devTools = devToolsScope.launchPowerSyncDevTools(openDatabase())
             assertEquals(200, request(devTools, "__powersync/host.json").first)
 
-            devTools.stop()
+            devToolsScope.coroutineContext[Job]!!.cancelAndJoin()
             try {
                 request(devTools, "__powersync/host.json")
                 fail("The stopped server still answered")
@@ -218,11 +262,13 @@ class DevToolsServerTest {
             try {
                 ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { taken ->
                     assertFailsWith<BindException> {
-                        withTimeout(10_000) { PowerSyncDevTools.start(openDatabase(), port = taken.localPort) }
+                        withTimeout(10_000) { scope.launchPowerSyncDevTools(openDatabase(), port = taken.localPort) }
                     }
                 }
                 delay(500)
                 assertEquals(emptyList(), uncaught)
+                // The failure does not cancel the app's scope.
+                assertTrue(scope.isActive)
             } finally {
                 Thread.setDefaultUncaughtExceptionHandler(previousHandler)
             }
@@ -232,7 +278,15 @@ class DevToolsServerTest {
     fun rejectsRequestsWithoutTheToken() =
         runBlocking {
             val devTools = start()
-            assertEquals(401, request(devTools, "__powersync/rpc", HttpMethod.Post, rpc("getSchema")).first)
+            val (status, body) = request(devTools, "__powersync/rpc", HttpMethod.Post, rpc("getSchema"))
+            assertEquals(401, status)
+            assertEquals(
+                "Missing or wrong DevTools token",
+                json(body)
+                    .jsonObject["error"]!!
+                    .jsonObject["message"]!!
+                    .jsonPrimitive.content,
+            )
             val list = jsonObjectOf("jsonrpc" to "2.0", "id" to 1, "method" to "tools/list")
             assertEquals(401, request(devTools, "__mcp", HttpMethod.Post, list, token = "wrong").first)
         }

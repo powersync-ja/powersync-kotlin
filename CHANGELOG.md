@@ -7,6 +7,8 @@
   See [PowerSync DevTools for Kotlin](https://docs.powersync.com/tools/devtools/kotlin).
 - Add `SyncOptions.diagnostics`, which asks the core extension for diagnostics events, such as the
   total number of operations in each bucket.
+- Add `SqlCursor.getType`, which returns the SQLite storage type of a column as a `ColumnType`.
+- Make `StreamPriority.priorityCode` public.
 
 ## 1.16.3
 

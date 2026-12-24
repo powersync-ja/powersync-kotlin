@@ -137,11 +137,11 @@ internal object McpTools {
             }
 
             "powersync_status" -> {
-                agent.latest("status")
+                agent.latest(EventType.STATUS)
             }
 
             "powersync_upload-queue" -> {
-                agent.latest("uploadQueue")
+                agent.latest(EventType.UPLOAD_QUEUE)
             }
 
             "powersync_action" -> {

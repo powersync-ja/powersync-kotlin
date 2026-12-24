@@ -1,21 +1,19 @@
 package com.powersync.internal
 
-import co.touchlab.kermit.LogWriter
+import co.touchlab.kermit.Severity
 import com.powersync.PowerSyncDatabase
 import com.powersync.bucket.StreamPriority
 import com.powersync.build.LIBRARY_VERSION
 import com.powersync.connectors.PowerSyncCredentials
 import com.powersync.db.PowerSyncDatabaseImpl
-import com.powersync.db.SqlCursor
-import com.powersync.db.StatementBasedCursor
 import com.powersync.sync.SyncOptions
 import com.powersync.sync.SyncStreamStatus
 import com.powersync.utils.JsonUtil
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlin.time.Instant
 
 // What PowerSync DevTools read from a database beyond the public API.
 
@@ -37,13 +35,13 @@ public fun PowerSyncDatabase.devToolsSchema(): JsonElement? = impl?.let { JsonUt
  * The options of the last `connect`, or null before the first one.
  */
 @InternalPowerSyncAPI
-public val PowerSyncDatabase.devToolsSyncOptions: SyncOptions? get() = impl?.lastConnection?.value?.options
+public val PowerSyncDatabase.devToolsSyncOptions: SyncOptions? get() = impl?.lastConnection?.options
 
 /**
- * The credentials of the last connection, from the connector's cache when it has them.
+ * The credentials that the sync client last used, or null while disconnected.
  */
 @InternalPowerSyncAPI
-public suspend fun PowerSyncDatabase.devToolsCredentials(): PowerSyncCredentials? = impl?.lastCredentials()
+public val PowerSyncDatabase.devToolsCredentials: PowerSyncCredentials? get() = impl?.currentCredentials
 
 /**
  * Connects again with the arguments of the last `connect`.
@@ -60,30 +58,25 @@ public suspend fun PowerSyncDatabase.devToolsReconnect() {
 public val PowerSyncDatabase.devToolsDiagnostics: Flow<JsonElement> get() = impl?.diagnostics ?: emptyFlow()
 
 /**
- * Adds [writer] next to the app's own log writers. Returns a function that removes it.
+ * The SDK's log lines. A new collector gets the latest lines first.
  */
 @InternalPowerSyncAPI
-public fun PowerSyncDatabase.devToolsAddLogWriter(writer: LogWriter): () -> Unit {
-    val writers = impl?.extraLogWriters ?: return {}
-    writers.update { it + writer }
-    return { writers.update { current -> current.filter { it !== writer } } }
-}
+public val PowerSyncDatabase.devToolsLogs: Flow<DevToolsLogRecord> get() = impl?.recentLogs?.records ?: emptyFlow()
 
 /**
- * The priority number, where 0 is the highest priority.
+ * A log line the SDK wrote.
  */
 @InternalPowerSyncAPI
-public val StreamPriority.devToolsCode: Int get() = code
+public class DevToolsLogRecord(
+    public val timestamp: Instant,
+    public val severity: Severity,
+    public val tag: String,
+    public val message: String,
+    public val throwable: Throwable?,
+)
 
 /**
  * The priority the sync service reported for this stream, or null before it has reported one.
  */
 @InternalPowerSyncAPI
 public val SyncStreamStatus.devToolsPriority: StreamPriority? get() = internal.priority
-
-/**
- * The value at [index] with its SQLite storage type: [Long], [Double], [String], [ByteArray], or
- * null.
- */
-@InternalPowerSyncAPI
-public fun SqlCursor.devToolsValue(index: Int): Any? = if (this is StatementBasedCursor) getTypedValue(index) else getString(index)

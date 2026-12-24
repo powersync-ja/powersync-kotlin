@@ -1,6 +1,5 @@
 package com.powersync.db
 
-import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Logger
 import com.powersync.ExperimentalCheckpointRequestsApi
 import com.powersync.ExperimentalPowerSyncAPI
@@ -42,11 +41,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.emitAll
@@ -57,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -88,16 +88,18 @@ internal class PowerSyncDatabaseImpl(
     }
 
     /**
-     * Log writers that tools add next to the app's own, for example PowerSync DevTools.
+     * Keeps the latest log lines for tools such as PowerSync DevTools.
      */
-    internal val extraLogWriters = MutableStateFlow<List<LogWriter>>(emptyList())
+    internal val recentLogs = RecentLogWriter()
 
-    val logger: Logger = Logger(ExtensibleLoggerConfig(appLogger.config, extraLogWriters), appLogger.tag)
+    val logger: Logger = Logger(LoggerConfigWithWriter(appLogger.config, recentLogs), appLogger.tag)
 
     /**
      * The arguments of the last [connect], so tooling can connect again after a disconnect.
      */
-    internal val lastConnection = MutableStateFlow<LastConnection?>(null)
+    @Volatile
+    internal var lastConnection: LastConnection? = null
+        private set
 
     internal class LastConnection(
         val authenticator: Authenticator?,
@@ -106,15 +108,16 @@ internal class PowerSyncDatabaseImpl(
         val options: SyncOptions,
     )
 
-    private val diagnosticsEvents = MutableSharedFlow<JsonElement>(extraBufferCapacity = 64)
+    private val diagnosticsEvents =
+        MutableSharedFlow<JsonElement>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /**
      * The core's diagnostics events, emitted while connected with [SyncOptions.diagnostics].
      */
     internal val diagnostics: SharedFlow<JsonElement> = diagnosticsEvents.asSharedFlow()
 
-    internal fun emitDiagnostics(event: JsonElement) {
-        diagnosticsEvents.tryEmit(event)
+    internal suspend fun emitDiagnostics(event: JsonElement) {
+        diagnosticsEvents.emit(event)
     }
 
     override val identifier: String
@@ -135,6 +138,8 @@ internal class PowerSyncDatabaseImpl(
     override val currentStatus: SyncStatus = SyncStatus()
 
     private val mutex = Mutex()
+
+    @Volatile
     private var syncClient: Pair<Job, StreamingSyncClient>? = null
 
     // This is set before the initialization job completes
@@ -237,29 +242,16 @@ internal class PowerSyncDatabaseImpl(
      */
     internal suspend fun reconnect() {
         val last =
-            lastConnection.value
+            lastConnection
                 ?: throw PowerSyncException("The database has not connected yet, so there is nothing to reconnect.", null)
         connectInternal(last.authenticator, last.powerSyncUrl, last.uploader, last.options)
     }
 
     /**
-     * The credentials of the last connection, from the connector's cache when it has them.
+     * The credentials that the active sync client last used, or null while disconnected.
      */
-    internal suspend fun lastCredentials(): PowerSyncCredentials? {
-        val last = lastConnection.value ?: return null
-        val authenticator = last.authenticator ?: return null
-        return try {
-            if (authenticator is PowerSyncBackendConnector) {
-                authenticator.getCredentialsCached()
-            } else {
-                last.powerSyncUrl?.let { PowerSyncCredentials(endpoint = it, token = authenticator.resolveCredentials()) }
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            null
-        }
-    }
+    internal val currentCredentials: PowerSyncCredentials?
+        get() = syncClient?.second?.credentials
 
     private suspend fun connectInternal(
         authenticator: Authenticator?,
@@ -270,7 +262,7 @@ internal class PowerSyncDatabaseImpl(
         waitReady()
         mutex.withLock {
             disconnectInternal()
-            lastConnection.value = LastConnection(authenticator, powerSyncUrl, uploader, options)
+            lastConnection = LastConnection(authenticator, powerSyncUrl, uploader, options)
 
             startConnectTask {
                 StreamingSyncClient(

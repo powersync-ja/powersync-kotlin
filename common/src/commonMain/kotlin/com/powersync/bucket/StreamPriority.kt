@@ -10,15 +10,16 @@ public typealias BucketPriority = StreamPriority
 @JvmInline
 @Serializable
 public value class StreamPriority(
-    private val priorityCode: Int,
+    /**
+     * The priority number, where 0 is the highest priority.
+     */
+    public val priorityCode: Int,
 ) : Comparable<StreamPriority> {
     init {
         require(priorityCode >= 0)
     }
 
     override fun compareTo(other: StreamPriority): Int = other.priorityCode.compareTo(priorityCode)
-
-    internal val code: Int get() = priorityCode
 
     public companion object Companion {
         internal val FULL_SYNC_PRIORITY: StreamPriority = StreamPriority(Int.MAX_VALUE)
