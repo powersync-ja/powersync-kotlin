@@ -9,6 +9,8 @@
   total number of operations in each bucket.
 - Add `SqlCursor.getType`, which returns the SQLite storage type of a column as a `ColumnType`.
 - Make `StreamPriority.priorityCode` public.
+- Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
+  which leaked one connection per token refresh.
 
 ## 1.16.3
 
