@@ -11,23 +11,16 @@ import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.routing.routing
-import io.rsocket.kotlin.RSocketRequestHandler
-import io.rsocket.kotlin.ktor.server.RSocketSupport
-import io.rsocket.kotlin.ktor.server.rSocket
-import io.rsocket.kotlin.payload.Payload
-import io.rsocket.kotlin.payload.buildPayload
-import io.rsocket.kotlin.payload.data
-import kotlinx.coroutines.CancellationException
+import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,7 +34,7 @@ class RSocketSyncStreamTest {
     @Test
     fun closesConnectionWhenStreamCompletes() =
         syncStreamTest(
-            response = flow { emit(line()) },
+            response = payloadFrame(flags = NEXT or COMPLETE),
         ) { stream ->
             val received = stream.toList()
 
@@ -52,7 +45,7 @@ class RSocketSyncStreamTest {
     @Test
     fun closesConnectionWhenStreamFails() =
         syncStreamTest(
-            response = flow { throw CancellationException("expected failure") },
+            response = applicationErrorFrame(),
         ) { stream ->
             assertFailsWith<Throwable> { stream.collect() }
         }
@@ -60,11 +53,7 @@ class RSocketSyncStreamTest {
     @Test
     fun closesConnectionWhenCollectorIsCancelled() =
         syncStreamTest(
-            response =
-                flow {
-                    emit(line())
-                    awaitCancellation()
-                },
+            response = payloadFrame(flags = NEXT),
         ) { stream ->
             val receivedLine = CompletableDeferred<Unit>()
             val collector = launch { stream.onEach { receivedLine.complete(Unit) }.collect() }
@@ -73,26 +62,32 @@ class RSocketSyncStreamTest {
             collector.cancelAndJoin()
         }
 
-    private fun line(): Payload = buildPayload { data("{}") }
+    private fun payloadFrame(flags: Int) = frame(PAYLOAD, flags, "{}".encodeToByteArray())
+
+    private fun applicationErrorFrame() = frame(ERROR, flags = 0, byteArrayOf(0, 0, 0x02, 0x01) + "expected failure".encodeToByteArray())
+
+    private fun frame(
+        type: Int,
+        flags: Int,
+        content: ByteArray,
+    ) = byteArrayOf(0, 0, 0, STREAM_ID, (type shl 2).toByte(), flags.toByte()) + content
 
     private fun syncStreamTest(
-        response: Flow<Payload>,
+        response: ByteArray,
         body: suspend CoroutineScope.(Flow<PowerSyncControlArguments>) -> Unit,
     ) = runBlocking {
         val connectionClosed = CompletableDeferred<Unit>()
         val server =
             embeddedServer(CIO, port = 0, host = "127.0.0.1") {
                 install(ServerWebSockets)
-                install(RSocketSupport)
                 routing {
-                    rSocket("sync/stream") {
-                        requester.coroutineContext.job.invokeOnCompletion { connectionClosed.complete(Unit) }
-
-                        RSocketRequestHandler {
-                            requestStream {
-                                it.close()
-                                response
-                            }
+                    webSocket("sync/stream") {
+                        try {
+                            repeat(2) { incoming.receive() }
+                            send(response)
+                            incoming.consumeEach { }
+                        } finally {
+                            connectionClosed.complete(Unit)
                         }
                     }
                 }
@@ -120,5 +115,13 @@ class RSocketSyncStreamTest {
             client.close()
             server.stopSuspend()
         }
+    }
+
+    private companion object {
+        const val STREAM_ID: Byte = 1
+        const val PAYLOAD = 0x0A
+        const val ERROR = 0x0B
+        const val NEXT = 0x20
+        const val COMPLETE = 0x40
     }
 }
