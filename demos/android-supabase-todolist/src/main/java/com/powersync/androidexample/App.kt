@@ -58,6 +58,8 @@ fun App(
     val uploader = remember { SupabaseUploader(supabaseClient) }
 
     val db = remember { PowerSyncDatabase(driverFactory, schema) }
+
+    PowerSyncDevToolsEffect(db)
     val attachments =
         remember {
             if (BuildConfig.SUPABASE_STORAGE_BUCKET != "null") {

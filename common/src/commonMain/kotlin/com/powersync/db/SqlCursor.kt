@@ -1,7 +1,22 @@
 package com.powersync.db
 
+import androidx.sqlite.SQLITE_DATA_BLOB
+import androidx.sqlite.SQLITE_DATA_FLOAT
+import androidx.sqlite.SQLITE_DATA_INTEGER
+import androidx.sqlite.SQLITE_DATA_TEXT
 import androidx.sqlite.SQLiteStatement
 import com.powersync.PowerSyncException
+
+/**
+ * The storage type of a value in SQLite.
+ */
+public enum class ColumnType {
+    INTEGER,
+    FLOAT,
+    TEXT,
+    BLOB,
+    NULL,
+}
 
 public interface SqlCursor {
     public fun getBoolean(index: Int): Boolean?
@@ -15,6 +30,14 @@ public interface SqlCursor {
     public fun getString(index: Int): String?
 
     public fun columnName(index: Int): String?
+
+    /**
+     * The SQLite storage type of the value at [index]. Read the value with the getter that matches
+     * it, for example [getLong] for [ColumnType.INTEGER].
+     *
+     * @throws UnsupportedOperationException if this cursor cannot report types.
+     */
+    public fun getType(index: Int): ColumnType = throw UnsupportedOperationException("This cursor does not report column types.")
 
     public val columnCount: Int
 
@@ -53,6 +76,15 @@ internal class StatementBasedCursor(
         }
 
     override fun columnName(index: Int): String? = stmt.getColumnName(index)
+
+    override fun getType(index: Int): ColumnType =
+        when (stmt.getColumnType(index)) {
+            SQLITE_DATA_INTEGER -> ColumnType.INTEGER
+            SQLITE_DATA_FLOAT -> ColumnType.FLOAT
+            SQLITE_DATA_TEXT -> ColumnType.TEXT
+            SQLITE_DATA_BLOB -> ColumnType.BLOB
+            else -> ColumnType.NULL
+        }
 
     override val columnCount: Int
         get() = stmt.getColumnCount()

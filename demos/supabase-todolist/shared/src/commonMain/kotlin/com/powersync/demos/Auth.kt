@@ -63,6 +63,8 @@ internal class AuthViewModel(
                                 options =
                                     SyncOptions(
                                         newClientImplementation = true,
+                                        // Diagnostics events give PowerSync DevTools the total operation count of each bucket.
+                                        diagnostics = true,
                                         checkpointMode = if (Config.USE_CHECKPOINT_REQUESTS) {
                                             @OptIn(ExperimentalCheckpointRequestsApi::class)
                                             CheckpointMode.Requests()

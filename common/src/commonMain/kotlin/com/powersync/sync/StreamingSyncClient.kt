@@ -68,6 +68,8 @@ import kotlinx.io.EOFException
 import kotlinx.io.readByteArray
 import kotlinx.io.readIntLe
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 
 @OptIn(ExperimentalPowerSyncAPI::class, ExperimentalCheckpointRequestsApi::class)
@@ -90,6 +92,13 @@ internal class StreamingSyncClient(
     private val checkpointSignals = CheckpointStateSignals()
 
     private var clientId: String? = null
+
+    /**
+     * The credentials of the latest request to the PowerSync service.
+     */
+    @Volatile
+    internal var credentials: PowerSyncCredentials? = null
+        private set
 
     init {
         if (authenticator is CustomCheckpointRequestConnector && options.checkpointMode == CheckpointMode.Legacy) {
@@ -333,19 +342,22 @@ internal class StreamingSyncClient(
                 "Authenticator is required for credentials"
             }
 
-        return if (authenticator is PowerSyncBackendConnector) {
-            requireNotNull(authenticator.getCredentialsCached()) {
-                "Not logged in"
+        val resolved =
+            if (authenticator is PowerSyncBackendConnector) {
+                requireNotNull(authenticator.getCredentialsCached()) {
+                    "Not logged in"
+                }
+            } else {
+                PowerSyncCredentials(
+                    endpoint =
+                        requireNotNull(powerSyncUrl) {
+                            "When connecting with an Authenticator, a PowerSync URL needs to be set"
+                        },
+                    token = authenticator.resolveCredentials(),
+                )
             }
-        } else {
-            PowerSyncCredentials(
-                endpoint =
-                    requireNotNull(powerSyncUrl) {
-                        "When connecting with an Authenticator, a PowerSync URL needs to be set"
-                    },
-                token = authenticator.resolveCredentials(),
-            )
-        }
+        credentials = resolved
+        return resolved
     }
 
     private suspend fun authenticatedRequest(
@@ -625,6 +637,7 @@ internal class StreamingSyncClient(
                                 CheckpointMode.Legacy -> "legacy"
                                 is CheckpointMode.Requests -> "requests"
                             },
+                        diagnostics = if (options.diagnostics) JsonObject(emptyMap()) else null,
                     ),
                 )
             var start: Instruction.EstablishSyncStream? = null
@@ -790,6 +803,10 @@ internal class StreamingSyncClient(
                         logger.e { message }
                         status.update { copy(downloadError = PowerSyncException(message, null)) }
                     }
+                }
+
+                is Instruction.HandleDiagnostics -> {
+                    database.emitDiagnostics(instruction.event)
                 }
 
                 is Instruction.UnknownInstruction -> {

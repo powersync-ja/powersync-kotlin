@@ -201,6 +201,10 @@ internal sealed interface PowerSyncControlArguments {
         val appMetadata: Map<String, String>,
         @SerialName("checkpoint_mode")
         val checkpointMode: String,
+        /**
+         * An empty object turns on the core's diagnostics events; omitted when they are off.
+         */
+        val diagnostics: JsonObject? = null,
     ) : PowerSyncControlArguments {
         override val sqlArguments: Pair<String, Any?>
             get() = "start" to JsonUtil.json.encodeToString(this)

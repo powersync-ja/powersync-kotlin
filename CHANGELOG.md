@@ -1,7 +1,14 @@
 # Changelog
 
-## 1.16.4 (unreleased)
+## 1.17.0 (unreleased)
 
+- Add PowerSync DevTools for Android, Apple and JVM targets. The new `com.powersync:devtools`
+  library serves DevTools and an MCP endpoint for coding agents from your app during development.
+  See [PowerSync DevTools for Kotlin](https://docs.powersync.com/tools/devtools/kotlin).
+- Add `SyncOptions.diagnostics`, which asks the core extension for diagnostics events, such as the
+  total number of operations in each bucket.
+- Add `SqlCursor.getType`, which returns the SQLite storage type of a column as a `ColumnType`.
+- Make `StreamPriority.priorityCode` public.
 - Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
   which leaked one connection per token refresh.
 

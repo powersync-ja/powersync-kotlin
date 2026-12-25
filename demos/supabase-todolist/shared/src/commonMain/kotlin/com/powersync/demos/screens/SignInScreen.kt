@@ -2,12 +2,14 @@ package com.powersync.demos.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -30,9 +32,28 @@ internal fun SignInScreen(
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
 
+    val signIn: () -> Unit = {
+        coroutineScope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                authViewModel.signIn(email, password)
+            } catch (e: Exception) {
+                if (e is BadRequestRestException) {
+                    errorMessage = "Invalid email or password"
+                } else {
+                    errorMessage = e.message ?: "An error occurred during sign-in"
+                }
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(scrollState)
             .padding(16.dp),
         verticalArrangement = Arrangement.Center,
@@ -49,6 +70,8 @@ internal fun SignInScreen(
             value = email,
             onValueChange = { email = it },
             label = { Text("Email") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp)
@@ -59,7 +82,9 @@ internal fun SignInScreen(
             onValueChange = { password = it },
             label = { Text("Password") },
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { if (!isLoading) signIn() }),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp)
@@ -74,23 +99,7 @@ internal fun SignInScreen(
         }
 
         Button(
-            onClick = {
-                coroutineScope.launch {
-                    isLoading = true
-                    errorMessage = null
-                    try {
-                        authViewModel.signIn(email, password)
-                    } catch (e: Exception) {
-                        if (e is BadRequestRestException) {
-                            errorMessage = "Invalid email or password"
-                        } else {
-                            errorMessage = e.message ?: "An error occurred during sign-in"
-                        }
-                    } finally {
-                        isLoading = false
-                    }
-                }
-            },
+            onClick = signIn,
             modifier = Modifier.align(Alignment.End),
             enabled = !isLoading
         ) {
