@@ -171,12 +171,13 @@ class DevToolsServerTest {
         runBlocking {
             val logger = Logger(StaticConfig(minSeverity = Severity.Verbose, logWriterList = emptyList()), "PowerSync")
             val devTools = scope.launchPowerSyncDevTools(openDatabase(logger))
-            // Opening the database logs the SQLite and PowerSync versions at debug level.
+            // Opening the database logs the SQLite and PowerSync versions at debug level. The line
+            // can come in the replayed logs or in a later log event, depending on timing.
             val lines =
                 client
                     .prepareGet(base(devTools) + "__powersync/events?token=${devTools.token}")
-                    .execute { response -> firstLogLines(response.bodyAsChannel()) }
-            assertTrue(lines.second.any { it.contains("PowerSyncVersion") }, lines.second.toString())
+                    .execute { response -> logLinesUntil(response.bodyAsChannel()) { it.contains("PowerSyncVersion") } }
+            assertTrue(lines.any { it.contains("PowerSyncVersion") }, lines.toString())
         }
 
     /**
@@ -203,18 +204,22 @@ class DevToolsServerTest {
     }
 
     /**
-     * Reads an event stream until its first log event and returns that event's id and messages.
+     * Reads the log events of an event stream until a message matches [found], and returns every
+     * message read so far. Gives up after 5 seconds without a new line.
      */
-    private suspend fun firstLogLines(channel: ByteReadChannel): Pair<String?, List<String>> {
-        var eventId: String? = null
+    private suspend fun logLinesUntil(
+        channel: ByteReadChannel,
+        found: (String) -> Boolean,
+    ): List<String> {
+        val messages = mutableListOf<String>()
         while (true) {
             val line = withTimeout(5_000) { channel.readUTF8Line() } ?: break
-            if (line.startsWith("id: ")) eventId = line.removePrefix("id: ")
             if (!line.startsWith("data: ") || !line.contains("\"newLogs\"")) continue
             val payload = json(line.removePrefix("data: ")).jsonObject["payload"]!!.jsonArray
-            return eventId to payload.map { it.jsonObject["message"]!!.jsonPrimitive.content }
+            messages += payload.map { it.jsonObject["message"]!!.jsonPrimitive.content }
+            if (messages.any(found)) break
         }
-        return null to emptyList()
+        return messages
     }
 
     @Test
