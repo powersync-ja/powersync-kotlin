@@ -258,7 +258,7 @@ kotlin {
             dependencies {
                 implementation(libs.ktor.client.okhttp)
                 implementation(libs.ktor.server.cio)
-                implementation(libs.rsocket.server)
+                implementation(libs.ktor.server.websockets)
             }
         }
 

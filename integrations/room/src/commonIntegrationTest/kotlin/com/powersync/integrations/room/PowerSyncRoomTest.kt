@@ -177,7 +177,7 @@ class PowerSyncRoomTest {
                     database.userDao().create(User("before-${writes++}", "name"))
                 } while (
                     withContext(Dispatchers.Default) {
-                        withTimeoutOrNull(100.milliseconds) { before.awaitItem() }
+                        withTimeoutOrNull(100.milliseconds) { before.asChannel().receive() }
                     } == null
                 )
                 before.cancelAndIgnoreRemainingEvents()
