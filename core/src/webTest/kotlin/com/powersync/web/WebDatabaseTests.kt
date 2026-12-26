@@ -93,6 +93,29 @@ class WebDatabaseTests {
         }
 
     @Test
+    fun readLargeIntegers() =
+        runTest {
+            // Regression test for https://github.com/powersync-ja/powersync-kotlin/issues/417
+            val db = WebConnectionFactory(this).open("largeIntegers.db", DatabaseImplementation.inMemoryShared)
+            val values =
+                listOf(
+                    Int.MAX_VALUE.toLong() + 1,
+                    Int.MIN_VALUE.toLong() - 1,
+                    21500000000,
+                    (1L shl 53) - 1,
+                    -(1L shl 53) + 1,
+                )
+
+            db.read { context ->
+                context.usePreparedAsync("SELECT ${values.joinToString()}") { stmt ->
+                    stmt.step() shouldBe true
+                    values.forEachIndexed { index, value -> stmt.getLong(index) shouldBe value }
+                }
+            }
+            db.close()
+        }
+
+    @Test
     fun tableUpdates() =
         runTest {
             val factory = WebConnectionFactory(this)
