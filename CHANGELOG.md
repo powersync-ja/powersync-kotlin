@@ -4,6 +4,8 @@
 
 - Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
   which leaked one connection per token refresh.
+- Web: Fix transactions staying open when their coroutine is cancelled while the transaction starts,
+  which made all later transactions fail.
 
 ## 1.16.3
 
