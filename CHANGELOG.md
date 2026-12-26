@@ -4,6 +4,7 @@
 
 - Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
   which leaked one connection per token refresh.
+- Web: Fix integers outside of the 32-bit range being truncated when reading them from query results.
 
 ## 1.16.3
 

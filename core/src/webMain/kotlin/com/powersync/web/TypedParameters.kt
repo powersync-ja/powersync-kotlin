@@ -9,7 +9,6 @@ import kotlin.js.JsArray
 import kotlin.js.JsNumber
 import kotlin.js.JsString
 import kotlin.js.toDouble
-import kotlin.js.toInt
 import kotlin.js.toJsArray
 import kotlin.js.toJsNumber
 import kotlin.js.toJsString
@@ -117,7 +116,7 @@ internal fun decodeTyped(
     typeCode: Byte,
 ): Any? =
     when (typeCode) {
-        TypeCodes.INTEGER -> source!!.unsafeCast<JsNumber>().toInt().toLong()
+        TypeCodes.INTEGER -> source!!.unsafeCast<JsNumber>().toDouble().toLong()
         TypeCodes.BIG_INTEGER -> source!!.bigIntToLong()
         TypeCodes.FLOAT -> source!!.unsafeCast<JsNumber>().toDouble()
         TypeCodes.TEXT -> source!!.unsafeCast<JsString>().toString()
@@ -133,6 +132,8 @@ internal fun decodeTyped(
 internal object TypeCodes {
     /**
      * An integer value encoded as JavaScript number.
+     *
+     * Workers use this for all integers a double can represent exactly, not just 32-bit values.
      */
     const val INTEGER: Byte = 1
 
