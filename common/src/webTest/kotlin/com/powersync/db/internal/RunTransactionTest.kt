@@ -23,9 +23,11 @@ class RunTransactionTest {
     fun rollsBackWhenCancelledDuringBegin() =
         runTest {
             val lease = FakeLease(suspendOn = "BEGIN")
-            val transaction = async { lease.runTransaction { awaitCancellation() } }
+            var invokedCallback = false
+            val transaction = async { lease.runTransaction { invokedCallback = true } }
 
             cancelDuringStatement(lease, transaction)
+            invokedCallback shouldBe false
             lease.statements shouldContainExactly listOf("BEGIN", "ROLLBACK")
             lease.isInTransaction() shouldBe false
         }
