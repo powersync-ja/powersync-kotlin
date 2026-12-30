@@ -15,6 +15,7 @@
   in, or `handleError` is overridden to handle it.
 - Web: Fix transactions staying open when their coroutine is cancelled while the transaction starts,
   which made all later transactions fail.
+- Web: Fix integers outside of the 32-bit range being truncated when reading them from query results.
 
 ## 1.16.3
 
