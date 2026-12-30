@@ -5,6 +5,8 @@ import com.powersync.PowerSyncException
 import com.powersync.db.SqlCursor
 import com.powersync.db.driver.SQLiteConnectionLease
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 public interface PowerSyncTransaction : ConnectionContext
@@ -63,6 +65,8 @@ internal expect fun createTransactionImpl(original: SQLiteConnectionLease): Powe
 internal suspend fun <T> SQLiteConnectionLease.runTransaction(cb: suspend (PowerSyncTransaction) -> T): T {
     execTransactionControl("BEGIN")
     return try {
+        // Being cancelled during BEGIN doesn't throw, so check before invoking the callback.
+        currentCoroutineContext().ensureActive()
         val result = cb(createTransactionImpl(this))
 
         check(isInTransaction())
