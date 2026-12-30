@@ -13,6 +13,7 @@
   now retried instead of discarded. This also applies to an app that uploads while signed out and is
   denied by row-level security: the upload keeps retrying and blocks the queue until the user signs
   in, or `handleError` is overridden to handle it.
+- Web: Fix integers outside of the 32-bit range being truncated when reading them from query results.
 
 ## 1.16.3
 
