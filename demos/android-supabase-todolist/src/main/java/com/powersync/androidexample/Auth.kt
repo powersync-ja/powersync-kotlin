@@ -8,6 +8,7 @@ import com.powersync.androidexample.BuildConfig
 import com.powersync.attachments.AttachmentQueue
 import com.powersync.connector.supabase.SupabaseAuthenticator
 import com.powersync.connector.supabase.SupabaseUploader
+import com.powersync.sync.SyncOptions
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.RefreshFailureCause
@@ -46,6 +47,8 @@ internal class AuthViewModel(
                             endpoint = BuildConfig.POWERSYNC_URL,
                             authenticator = supabase,
                             uploader = uploader,
+                            // Diagnostics events give PowerSync DevTools the total operation count of each bucket.
+                            options = SyncOptions(diagnostics = BuildConfig.DEBUG),
                         )
                         attachmentsQueue?.startSync()
                         if (navController.currentScreen.value is Screen.SignIn ||

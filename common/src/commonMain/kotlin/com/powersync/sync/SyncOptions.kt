@@ -77,6 +77,12 @@ public data class SyncOptions(
      * Additional application-specific metadata that will be displayed in PowerSync service logs.
      */
     public val appMetadata: Map<String, String> = emptyMap(),
+    /**
+     * Asks the SQLite core for diagnostics events while connected, such as the total operation
+     * count of each bucket. Diagnostics tools such as PowerSync DevTools read them. Defaults to
+     * `false`.
+     */
+    public val diagnostics: Boolean = false,
 ) {
     public companion object {
         /**

@@ -65,6 +65,13 @@ internal sealed interface Instruction {
 
     data object CheckpointDelayedDueToLocalData : NonInterruptingInstruction
 
+    /**
+     * A diagnostics event from the core, sent while connected with [SyncOptions.diagnostics].
+     */
+    data class HandleDiagnostics(
+        val event: JsonElement,
+    ) : NonInterruptingInstruction
+
     data class UnknownInstruction(
         val raw: JsonElement?,
     ) : NonInterruptingInstruction
@@ -86,6 +93,7 @@ internal sealed interface Instruction {
                 element("CloseSyncStream", closeSyncStream.descriptor, isOptional = true)
                 element("DidCompleteSync", empty.descriptor, isOptional = true)
                 element("CheckpointDelayedDueToLocalData", empty.descriptor, isOptional = true)
+                element("HandleDiagnostics", serializer<JsonElement>().descriptor, isOptional = true)
             }
 
         override fun deserialize(decoder: Decoder): Instruction =
@@ -120,6 +128,10 @@ internal sealed interface Instruction {
                         6 -> {
                             decodeSerializableElement(descriptor, 6, empty)
                             CheckpointDelayedDueToLocalData
+                        }
+
+                        7 -> {
+                            HandleDiagnostics(decodeSerializableElement(descriptor, 7, serializer<JsonElement>()))
                         }
 
                         CompositeDecoder.UNKNOWN_NAME -> {
