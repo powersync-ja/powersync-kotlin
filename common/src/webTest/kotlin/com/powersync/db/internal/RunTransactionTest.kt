@@ -88,7 +88,10 @@ private class FakeLease(
 
     private var knownInTransaction = false
 
-    override suspend fun isInTransaction(): Boolean = knownInTransaction
+    override suspend fun isInTransaction(): Boolean {
+        currentCoroutineContext().ensureActive()
+        return knownInTransaction
+    }
 
     override suspend fun execSQL(sql: String) {
         statements.add(sql)
