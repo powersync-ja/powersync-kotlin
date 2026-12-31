@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.16.4 (unreleased)
+## 1.16.4
 
 - Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
   which leaked one connection per token refresh.
