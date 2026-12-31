@@ -73,8 +73,10 @@ internal suspend fun <T> SQLiteConnectionLease.runTransaction(cb: suspend (Power
         execTransactionControl("COMMIT")
         result
     } catch (e: Throwable) {
-        if (isInTransaction()) {
-            execTransactionControl("ROLLBACK")
+        withContext(NonCancellable) {
+            if (isInTransaction()) {
+                execSQL("ROLLBACK")
+            }
         }
 
         throw e
