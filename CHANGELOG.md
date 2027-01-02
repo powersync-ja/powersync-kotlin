@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.5 (unreleased)
+
+- Supabase: Refresh sessions that have expired or are about to expire before using their token. Previously, an expired
+  token could be used repeatedly after the app was suspended
+  ([#405](https://github.com/powersync-ja/powersync-kotlin/issues/405)).
+
 ## 1.16.4
 
 - Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
