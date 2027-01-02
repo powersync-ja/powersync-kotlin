@@ -4,6 +4,7 @@ import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOne
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.turbine.turbineScope
 import com.powersync.PowerSyncDatabase
 import com.powersync.db.schema.Column
@@ -14,11 +15,19 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.properties.shouldHaveValue
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SqlDelightTest {
     @Test
     fun simpleQueries() =
@@ -139,7 +148,138 @@ class SqlDelightTest {
 
             db.todosQueries.all().awaitAsList() shouldHaveSize 0
         }
+
+    @Test
+    fun nestedTransactions() =
+        databaseTest { powersync ->
+            val db = TestDatabase(PowerSyncDriver(powersync, this))
+            db.transaction {
+                db.todosQueries.create("outer", "")
+                db.transaction { db.todosQueries.create("nested", "") }
+                db.transaction { db.todosQueries.create("nested again", "") }
+            }
+
+            db.titles() shouldBe listOf("outer", "nested", "nested again")
+        }
+
+    @Test
+    fun concurrentTransactions() =
+        databaseTest { powersync ->
+            val db = TestDatabase(PowerSyncDriver(powersync, this))
+            val firstStarted = CompletableDeferred<Unit>()
+            val finishFirst = CompletableDeferred<Unit>()
+
+            val first =
+                launch {
+                    db.transaction {
+                        db.todosQueries.create("first", "")
+                        firstStarted.complete(Unit)
+                        finishFirst.await()
+                    }
+                }
+            firstStarted.await()
+
+            // This must neither join the first transaction nor see its uncommitted rows.
+            val second =
+                async {
+                    db.transactionWithResult {
+                        val visible = db.titles()
+                        db.todosQueries.create("second", "")
+                        visible
+                    }
+                }
+            runCurrent()
+            finishFirst.complete(Unit)
+            first.join()
+
+            second.await() shouldBe listOf("first")
+            db.titles() shouldBe listOf("first", "second")
+        }
+
+    @Test
+    fun rollbackKeepsWritesFromOtherCoroutines() =
+        databaseTest { powersync ->
+            val db = TestDatabase(PowerSyncDriver(powersync, this))
+            val transactionStarted = CompletableDeferred<Unit>()
+            val rollBack = CompletableDeferred<Unit>()
+
+            val transaction =
+                launch {
+                    db.transaction {
+                        db.todosQueries.create("rolled back", "")
+                        transactionStarted.complete(Unit)
+                        rollBack.await()
+                        rollback()
+                    }
+                }
+            transactionStarted.await()
+
+            val write = launch { db.todosQueries.create("kept", "") }
+            runCurrent()
+            rollBack.complete(Unit)
+            transaction.join()
+            write.join()
+
+            db.titles() shouldBe listOf("kept")
+        }
+
+    @Test
+    fun childCoroutinesUseTransaction() =
+        databaseTest { powersync ->
+            val db = TestDatabase(PowerSyncDriver(powersync, this))
+            db.transaction {
+                coroutineScope {
+                    launch { db.todosQueries.create("from child", "") }
+                }
+                db.titles() shouldBe listOf("from child")
+                rollback()
+            }
+
+            db.titles() shouldBe emptyList()
+        }
+
+    @Test
+    fun cancellingWaitingTransactionReleasesConnection() =
+        databaseTest { powersync ->
+            val db = TestDatabase(PowerSyncDriver(powersync, this))
+            val firstStarted = CompletableDeferred<Unit>()
+            val finishFirst = CompletableDeferred<Unit>()
+
+            val first =
+                launch {
+                    db.transaction {
+                        firstStarted.complete(Unit)
+                        finishFirst.await()
+                    }
+                }
+            firstStarted.await()
+
+            val waiting = launch { db.transaction { db.todosQueries.create("cancelled", "") } }
+            runCurrent()
+            waiting.cancelAndJoin()
+            finishFirst.complete(Unit)
+            first.join()
+
+            db.todosQueries.create("after", "")
+            db.titles() shouldBe listOf("after")
+        }
+
+    @Test
+    fun transactionThroughWrappedDriver() =
+        databaseTest { powersync ->
+            // A wrapper that only implements SqlDriver hides the TransactionDispatcher implementation.
+            val wrapped = object : SqlDriver by PowerSyncDriver(powersync, this) {}
+            val db = TestDatabase(wrapped)
+            db.transaction {
+                db.todosQueries.create("rolled back", "")
+                rollback()
+            }
+
+            db.titles() shouldBe emptyList()
+        }
 }
+
+private suspend fun TestDatabase.titles() = todosQueries.all().awaitAsList().map { it.title }
 
 private fun databaseTest(body: suspend TestScope.(PowerSyncDatabase) -> Unit) {
     runTest {
