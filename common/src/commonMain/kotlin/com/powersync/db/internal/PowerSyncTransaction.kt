@@ -4,6 +4,10 @@ import com.powersync.ExperimentalPowerSyncAPI
 import com.powersync.PowerSyncException
 import com.powersync.db.SqlCursor
 import com.powersync.db.driver.SQLiteConnectionLease
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 public interface PowerSyncTransaction : ConnectionContext
 
@@ -59,18 +63,32 @@ internal expect fun createTransactionImpl(original: SQLiteConnectionLease): Powe
 
 @OptIn(ExperimentalPowerSyncAPI::class)
 internal suspend fun <T> SQLiteConnectionLease.runTransaction(cb: suspend (PowerSyncTransaction) -> T): T {
-    execSQL("BEGIN")
+    execTransactionControl("BEGIN")
     return try {
+        // Being cancelled during BEGIN doesn't throw, so check before invoking the callback.
+        currentCoroutineContext().ensureActive()
         val result = cb(createTransactionImpl(this))
 
         check(isInTransaction())
-        execSQL("COMMIT")
+        execTransactionControl("COMMIT")
         result
     } catch (e: Throwable) {
-        if (isInTransaction()) {
-            execSQL("ROLLBACK")
+        withContext(NonCancellable) {
+            if (isInTransaction()) {
+                execSQL("ROLLBACK")
+            }
         }
 
         throw e
     }
+}
+
+/**
+ * Runs a statement starting or ending a transaction.
+ *
+ * On the web, a worker may complete a statement even if the coroutine waiting for it is cancelled.
+ * We need the outcome to know whether the transaction is still open, so this can't be cancelled.
+ */
+private suspend fun SQLiteConnectionLease.execTransactionControl(sql: String) {
+    withContext(NonCancellable) { execSQL(sql) }
 }

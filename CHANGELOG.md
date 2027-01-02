@@ -1,13 +1,28 @@
 # Changelog
 
-## 1.16.4 (unreleased)
+## 1.16.5 (unreleased)
 
-- Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
-  which leaked one connection per token refresh.
 - SQLDelight driver: Transactions are now only used by the coroutine that started them and its children. Previously,
   transactions and queries from other coroutines joined an open transaction, so they could be rolled back with it or fail
   with "Ending transaction that isn't the latest one" ([#403](https://github.com/powersync-ja/powersync-kotlin/issues/403)).
 - SQLDelight driver: Fix nested transactions always failing with that same error.
+
+## 1.16.4
+
+- Fix the RSocket sync transport leaving its WebSocket connection open after a sync stream ended,
+  which leaked one connection per token refresh.
+- Fix `SupabaseUploader` and the deprecated `SupabaseConnector` discarding queued writes after a
+  transient failure. The error code passed to `handleError` is now read from the
+  `PostgrestRestException` thrown by the upload itself, so an error from another request on the same
+  client no longer applies to it. `errorCode` is null for other exception types, including a
+  `PostgrestRestException` wrapped by an `uploadCrudEntry` override.
+- A `42501` error returned with HTTP 401 (for example while the session is still being restored) is
+  now retried instead of discarded. This also applies to an app that uploads while signed out and is
+  denied by row-level security: the upload keeps retrying and blocks the queue until the user signs
+  in, or `handleError` is overridden to handle it.
+- Web: Fix transactions staying open when their coroutine is cancelled while the transaction starts,
+  which made all later transactions fail.
+- Web: Fix integers outside of the 32-bit range being truncated when reading them from query results.
 
 ## 1.16.3
 
